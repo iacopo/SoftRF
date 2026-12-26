@@ -104,6 +104,7 @@
 #include "src/protocol/data/GDL90.h"
 #include "src/protocol/data/NMEA.h"
 #include "src/protocol/data/D1090.h"
+#include "src/TrafficSim.h"
 #include "src/system/SoC.h"
 #include "src/driver/WiFi.h"
 #include "src/ui/Web.h"
@@ -429,7 +430,13 @@ void normal()
   TTN_loop();
 #endif
 
+#if defined(ENABLE_TRAFFIC_SIM)
+  TrafficSim_loop();
+
+  if (isValidFix() || TrafficSim_active()) {
+#else
   if (isValidFix()) {
+#endif /* ENABLE_TRAFFIC_SIM */
     Traffic_loop();
   }
 

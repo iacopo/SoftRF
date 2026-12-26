@@ -25,6 +25,7 @@
 #include <Adafruit_LittleFS.h>
 #include <InternalFileSystem.h>
 #include <BLEUart_HM10.h>
+#include "../../TrafficSim.h"
 #include <TinyGPS++.h>
 #if defined(USE_BLE_MIDI)
 #include <MIDI.h>
@@ -693,6 +694,12 @@ static int nRF5x_Bluetooth_read()
   return rval;
 }
 
+#if defined(ENABLE_TRAFFIC_SIM)
+bool TrafficSim_BLE_connected()
+{
+  return Bluefruit.connected() && bleuart_HM10.notifyEnabled();
+}
+#endif /* ENABLE_TRAFFIC_SIM */
 
 static size_t nRF5x_Bluetooth_write(const uint8_t *buffer, size_t size)
 {
@@ -704,7 +711,13 @@ static size_t nRF5x_Bluetooth_write(const uint8_t *buffer, size_t size)
 
   /* Give priority to HM-10 output */
   if ( bleuart_HM10.notifyEnabled() && size > 0) {
+#if defined(ENABLE_TRAFFIC_SIM)
+    rval = bleuart_HM10.write(buffer, size);
+    if (rval < size) { TrafficSim_BLE_dropped += size - rval; }
+    return rval;
+#else
     return bleuart_HM10.write(buffer, size);
+#endif /* ENABLE_TRAFFIC_SIM */
   }
 
 #if !defined(EXCLUDE_NUS)

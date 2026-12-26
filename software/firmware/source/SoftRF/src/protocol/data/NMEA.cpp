@@ -27,6 +27,7 @@
 #include "../../driver/Battery.h"
 #include "../../driver/Baro.h"
 #include "../../TrafficHelper.h"
+#include "../../TrafficSim.h"
 #include "../radio/FANET.h"
 
 #define ADDR_TO_HEX_STR(s, c) (s += String((c) < 0x10 ? "0" : "") + String((c), HEX))
@@ -99,6 +100,13 @@ TinyGPSCustom X_LED_Proto; /* 6 */
 
 #if defined(ARDUINO_ARCH_NRF52) && !defined(ARDUINO_ARCH_MBED) && !defined(ARDUINO_ARCH_ZEPHYR)
 #define USE_PILOT_NAME_CFG
+#if defined(ENABLE_TRAFFIC_SIM)
+TinyGPSCustom T_Count;     /* 1 */
+TinyGPSCustom T_Range;     /* 2 */
+TinyGPSCustom T_Interval;  /* 3 */
+TinyGPSCustom T_Loss;      /* 4 */
+TinyGPSCustom A_Field[8];  /* $PSRFA: id, east, north, up, course, speed, climb, type */
+#endif /* ENABLE_TRAFFIC_SIM */
 /* Pilot name sent in FANET "Name" frames */
 TinyGPSCustom N_Version;   /* 1 */
 TinyGPSCustom N_Name;      /* 2 */
@@ -196,6 +204,15 @@ void NMEA_setup()
   X_NMEA_ID.begin      (gnss, psrf_x, term_num++);
   X_LED_Proto.begin    (gnss, psrf_x, term_num  ); /* 6 */
 
+#if defined(ENABLE_TRAFFIC_SIM)
+  T_Count.begin        (gnss, "PSRFT", 1);
+  T_Range.begin        (gnss, "PSRFT", 2);
+  T_Interval.begin     (gnss, "PSRFT", 3);
+  T_Loss.begin         (gnss, "PSRFT", 4);
+  for (int i=0; i < 8; i++) {
+    A_Field[i].begin   (gnss, "PSRFA", i + 1);
+  }
+#endif /* ENABLE_TRAFFIC_SIM */
 
 #if defined(USE_PILOT_NAME_CFG)
   const char *psrf_n = "PSRFN";
@@ -461,6 +478,9 @@ void NMEA_Export()
     bool HP_fresh      = false;
 
     bool has_Fix       = isValidFix() || (settings->mode == SOFTRF_MODE_TXRX_TEST);
+#if defined(ENABLE_TRAFFIC_SIM)
+    has_Fix            = has_Fix || TrafficSim_active();
+#endif /* ENABLE_TRAFFIC_SIM */
 
     if (has_Fix) {
       for (int i=0; i < MAX_TRACKING_OBJECTS; i++) {
@@ -1028,6 +1048,44 @@ void NMEA_Process_SRF_SKV_Sentences()
         }
       }
 
+#if defined(ENABLE_TRAFFIC_SIM)
+      /*
+       * Bench test, RAM only:
+       * $PSRFT,<n>,<range m>,<interval s>,<loss %> - simulate <n> aircraft
+       *              (0 = stop, interval 0 = FANET rule)
+       * $PSRFT,?   - query: <simulated>,<exported>,<BLE bytes dropped>,
+       *              <seconds left>,<BLE connected>,<positions from host>
+       * $PSRFT,<n>,<range>,-1 - the host sends the positions, one by one:
+       * $PSRFA,<id>,<east m>,<north m>,<up m>,<course>,<m/s>,<climb m/s>,<type>
+       */
+      if (A_Field[7].isUpdated()) {
+        TrafficSim_put(atoi(A_Field[0].value()), atof(A_Field[1].value()),
+            atof(A_Field[2].value()), atof(A_Field[3].value()),
+            atof(A_Field[4].value()), atof(A_Field[5].value()),
+            atof(A_Field[6].value()), atoi(A_Field[7].value()));
+      }
+
+      if (T_Count.isUpdated()) {
+        char psrft_buf[64];
+
+        if (strncmp(T_Count.value(), "?", 1) != 0) {
+          TrafficSim_set(atoi(T_Count.value()),
+              strlen(T_Range.value())    > 0 ? atoi(T_Range.value())    : 5000,
+              strlen(T_Interval.value()) > 0 ? atoi(T_Interval.value()) : 0,
+              strlen(T_Loss.value())     > 0 ? atoi(T_Loss.value())     : 20);
+        }
+
+        snprintf_P(psrft_buf, sizeof(psrft_buf), PSTR("$PSRFT,%d,%d,%lu,%d,%d,%lu*"),
+            TrafficSim_count(), TrafficSim_visible(),
+            (unsigned long) TrafficSim_BLE_dropped, TrafficSim_remaining(),
+            TrafficSim_BLE_connected() ? 1 : 0,
+            (unsigned long) TrafficSim_received);
+
+        NMEA_add_checksum(psrft_buf, sizeof(psrft_buf) - strlen(psrft_buf));
+
+        NMEA_Out(C_NMEA_Source, (byte *) psrft_buf, strlen(psrft_buf), false);
+      }
+#endif /* ENABLE_TRAFFIC_SIM */
 
 #if defined(USE_PILOT_NAME_CFG)
       /*
