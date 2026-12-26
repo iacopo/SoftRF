@@ -196,6 +196,7 @@ void NMEA_setup()
   X_NMEA_ID.begin      (gnss, psrf_x, term_num++);
   X_LED_Proto.begin    (gnss, psrf_x, term_num  ); /* 6 */
 
+
 #if defined(USE_PILOT_NAME_CFG)
   const char *psrf_n = "PSRFN";
   term_num = 1;
@@ -457,12 +458,13 @@ void NMEA_Export()
     int HP_alarm_level = ALARM_LEVEL_NONE;
     float HP_distance  = 2147483647;
     uint32_t HP_addr   = 0;
+    bool HP_fresh      = false;
 
     bool has_Fix       = isValidFix() || (settings->mode == SOFTRF_MODE_TXRX_TEST);
 
     if (has_Fix) {
       for (int i=0; i < MAX_TRACKING_OBJECTS; i++) {
-        if (Container[i].addr && (this_moment - Container[i].timestamp) <= EXPORT_EXPIRATION_TIME) {
+        if (Container[i].addr && (this_moment - Container[i].timestamp) <= TRAFFIC_EXPORT_TTL(Container[i].protocol)) {
 
 #if 0
           Serial.println(fo.addr);
@@ -493,7 +495,8 @@ void NMEA_Export()
                                   ADDR_TYPE_ANONYMOUS : Container[i].addr_type;
 
               bearing = Container[i].bearing;
-              alarm_level = Container[i].alarm_level;
+              bool fresh  = (this_moment - Container[i].timestamp) <= EXPORT_EXPIRATION_TIME;
+              alarm_level = fresh ? Container[i].alarm_level : ALARM_LEVEL_NONE;
               alt_diff = (int) (Container[i].altitude - ThisAircraft.altitude);
 
               if (!Container[i].stealth && !ThisAircraft.stealth) {
@@ -551,8 +554,13 @@ void NMEA_Export()
 
               NMEA_Out(settings->nmea_out, (byte *) NMEABuffer, strlen(NMEABuffer), false);
 
-              /* Most close traffic is treated as highest priority target */
-              if (distance < HP_distance && abs(alt_diff) < VERTICAL_VISIBILITY_RANGE) {
+              /*
+               * Most close traffic is treated as highest priority target.
+               * Fresh data always wins over an aged one.
+               */
+              if (abs(alt_diff) < VERTICAL_VISIBILITY_RANGE &&
+                  (fresh == HP_fresh ? distance < HP_distance : fresh)) {
+                HP_fresh = fresh;
                 HP_bearing = bearing;
                 HP_alt_diff = alt_diff;
                 HP_alarm_level = alarm_level;
@@ -1019,6 +1027,7 @@ void NMEA_Process_SRF_SKV_Sentences()
           }
         }
       }
+
 
 #if defined(USE_PILOT_NAME_CFG)
       /*

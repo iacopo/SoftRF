@@ -58,6 +58,11 @@ enum
 #define isTimeToAlert()       (millis() - Traffic_Alert_TimeMarker > 2000)
 #define ALERT_EXPIRATION_TIME 5 /* seconds */
 
+#define TRAFFIC_ENTRY_TTL(p)  ((p) == RF_PROTOCOL_FANET ? \
+                               FANET_EXPIRATION_TIME : ENTRY_EXPIRATION_TIME)
+#define TRAFFIC_EXPORT_TTL(p) ((p) == RF_PROTOCOL_FANET ? \
+                               FANET_EXPIRATION_TIME : EXPORT_EXPIRATION_TIME)
+
 void ParseData(void);
 void Traffic_setup(void);
 void Traffic_loop(void);

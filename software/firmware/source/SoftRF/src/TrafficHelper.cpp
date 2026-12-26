@@ -135,7 +135,9 @@ void Traffic_Update(ufo_t *fop)
                                  fop->longitude);
 
   if (Alarm_Level) {
-    fop->alarm_level = (*Alarm_Level)(&ThisAircraft, fop);
+    fop->alarm_level =
+      (ThisAircraft.timestamp - fop->timestamp) <= EXPORT_EXPIRATION_TIME ?
+      (*Alarm_Level)(&ThisAircraft, fop) : ALARM_LEVEL_NONE;
   }
 }
 
@@ -154,7 +156,7 @@ bool Traffic_Add(ufo_t *fop)
   int min_level_ndx = 0;
 
   for (i=0; i < MAX_TRACKING_OBJECTS; i++) {
-    if (now() - Container[i].timestamp > ENTRY_EXPIRATION_TIME) {
+    if (now() - Container[i].timestamp > TRAFFIC_ENTRY_TTL(Container[i].protocol)) {
       Container[i] = fo;
       return true;
     }
@@ -454,7 +456,7 @@ void Traffic_loop()
     for (int i=0; i < MAX_TRACKING_OBJECTS; i++) {
 
       if (Container[i].addr &&
-          (ThisAircraft.timestamp - Container[i].timestamp) <= ENTRY_EXPIRATION_TIME) {
+          (ThisAircraft.timestamp - Container[i].timestamp) <= TRAFFIC_ENTRY_TTL(Container[i].protocol)) {
         if ((ThisAircraft.timestamp - Container[i].timestamp) >= TRAFFIC_VECTOR_UPDATE_INTERVAL) {
           Traffic_Update(&Container[i]);
         }
@@ -475,7 +477,7 @@ void Traffic_loop()
 void ClearExpired()
 {
   for (int i=0; i < MAX_TRACKING_OBJECTS; i++) {
-    if (Container[i].addr && (ThisAircraft.timestamp - Container[i].timestamp) > ENTRY_EXPIRATION_TIME) {
+    if (Container[i].addr && (ThisAircraft.timestamp - Container[i].timestamp) > TRAFFIC_ENTRY_TTL(Container[i].protocol)) {
       Container[i] = EmptyFO;
     }
   }

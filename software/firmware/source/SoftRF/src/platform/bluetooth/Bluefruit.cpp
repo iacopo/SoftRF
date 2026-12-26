@@ -305,7 +305,8 @@ BLEDfu        bledfu;       // OTA DFU service
 BLEDfuSecure  bledfusecure;
 #endif /* ARDUINO_ARCH_NRF52 */
 BLEDis        bledis;       // device information
-BLEUart_HM10  bleuart_HM10; // TI UART over BLE
+/* Tx FIFO has to hold a whole 1 Hz burst: MAX_TRACKING_OBJECTS x $PFLAA + $PFLAU */
+BLEUart_HM10  bleuart_HM10(BLE_UART_HM10_DEFAULT_RX_FIFO_DEPTH, 4096); // TI UART over BLE
 #if !defined(EXCLUDE_NUS)
 BLEUart       bleuart_NUS;  // Nordic UART over BLE
 #endif /* EXCLUDE_NUS */
@@ -691,6 +692,7 @@ static int nRF5x_Bluetooth_read()
 
   return rval;
 }
+
 
 static size_t nRF5x_Bluetooth_write(const uint8_t *buffer, size_t size)
 {

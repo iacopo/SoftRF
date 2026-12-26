@@ -53,6 +53,9 @@
 #define BLE_UART_HM10_DEFAULT_TX_FIFO_DEPTH   1024
 
 #define BLE_MAX_WRITE_CHUNK_SIZE              20
+/* with a Tx backlog above the threshold, use longer packets if MTU allows */
+#define BLE_BACKLOG_THRESHOLD                 256
+#define BLE_BACKLOG_CHUNK_SIZE                120
 
 class BLEUart_HM10 : public BLEService, public Stream
 {

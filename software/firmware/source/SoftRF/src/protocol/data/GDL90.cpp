@@ -537,7 +537,7 @@ void GDL90_Export()
 
     for (int i=0; i < MAX_TRACKING_OBJECTS; i++) {
       if (Container[i].addr &&
-         (this_moment - Container[i].timestamp) <= EXPORT_EXPIRATION_TIME) {
+         (this_moment - Container[i].timestamp) <= TRAFFIC_EXPORT_TTL(Container[i].protocol)) {
 
         /*
          * Disable distance filter when we have no GNSS data source to locate

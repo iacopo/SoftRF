@@ -261,9 +261,16 @@ bool BLEUart_HM10::flushTXD(uint16_t conn_hdl)
   BLEConnection* conn = Bluefruit.Connection(conn_hdl);
   VERIFY(conn);
 
-  uint8_t chunk[BLE_MAX_WRITE_CHUNK_SIZE];
-  size_t size = (_tx_fifo->count() < BLE_MAX_WRITE_CHUNK_SIZE ?
-                 _tx_fifo->count() : BLE_MAX_WRITE_CHUNK_SIZE);
+  uint8_t chunk[BLE_BACKLOG_CHUNK_SIZE];
+  size_t count = _tx_fifo->count();
+  size_t limit = BLE_MAX_WRITE_CHUNK_SIZE;
+
+  if (count > BLE_BACKLOG_THRESHOLD) {
+    size_t payload = conn->getMtu() - 3; /* one packet per call */
+    limit = payload < BLE_BACKLOG_CHUNK_SIZE ? payload : BLE_BACKLOG_CHUNK_SIZE;
+  }
+
+  size_t size = count < limit ? count : limit;
 
   uint16_t len = _tx_fifo->read(chunk, size);
   bool result = true;

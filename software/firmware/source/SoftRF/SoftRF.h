@@ -41,6 +41,12 @@
 #define ENTRY_EXPIRATION_TIME   10 /* seconds */
 #define LED_EXPIRATION_TIME     5  /* seconds */
 #define EXPORT_EXPIRATION_TIME  5  /* seconds */
+/*
+ * FANET stations slow down as the number of neighbours grows
+ * (5 s, 10 s, 15 s ...), so FANET traffic is kept and exported for longer.
+ * Data older than EXPORT_EXPIRATION_TIME never raises an alarm.
+ */
+#define FANET_EXPIRATION_TIME   30 /* seconds */
 
 #define SETTINGS_JSON_PATH      "/settings.json"
 
