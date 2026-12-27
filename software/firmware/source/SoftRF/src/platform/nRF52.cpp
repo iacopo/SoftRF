@@ -2834,6 +2834,71 @@ static void nRF52_GNSS_LED_loop()
   }
 }
 
+#if defined(USE_PWM_SOUND)
+#define LOWBAT_CONFIRM_MS   30000  /* ignore short voltage sags          */
+#define LOWBAT_REPEAT_MS    180000 /* one warning every 3 minutes        */
+#define LOWBAT_BEEPS        4      /* short beeps per warning            */
+#define LOWBAT_BEEP_MS      120    /* duration of a beep and of a pause  */
+
+/*
+ * Low battery warning: a group of short beeps while the voltage stays below
+ * the threshold that makes the status LED blink. Never blocks the main loop.
+ * Muted together with the power-on / power-off tones.
+ */
+static void nRF52_LowBat_loop()
+{
+  static unsigned long low_since  = 0;
+  static unsigned long warned_at  = 0;
+  static unsigned long step_at    = 0;
+  static bool          is_low     = false;
+  static bool          has_warned = false;
+  static uint8_t       steps      = 0; /* beeps and pauses left to play */
+
+  if (SOC_GPIO_PIN_BUZZER == SOC_UNUSED_PIN  ||
+      settings->volume    == BUZZER_OFF      ||
+      settings->mode      != SOFTRF_MODE_NORMAL ||
+      (settings->ext_opts & EXT_SND_OFF_STARTUP)) {
+    return;
+  }
+
+  if (steps > 0) {
+    if (millis() - step_at >= LOWBAT_BEEP_MS) {
+      step_at = millis();
+      steps--;
+      if (steps > 0 && steps % 2 == 0) {
+        tone(SOC_GPIO_PIN_BUZZER, ALARM_TONE_HZ, LOWBAT_BEEP_MS);
+      } else {
+        noTone(SOC_GPIO_PIN_BUZZER);
+        pinMode(SOC_GPIO_PIN_BUZZER, nRF52_board == NRF52_SEEED_X1 ?
+                                     INPUT_PULLDOWN : INPUT);
+      }
+    }
+    return;
+  }
+
+  float voltage = Battery_voltage();
+
+  if (voltage <= BATTERY_THRESHOLD_INVALID || voltage > Battery_threshold()) {
+    is_low = false;
+    return;
+  }
+
+  if (!is_low) {
+    is_low    = true;
+    low_since = millis();
+  }
+
+  if (millis() - low_since >= LOWBAT_CONFIRM_MS &&
+      (!has_warned || millis() - warned_at >= LOWBAT_REPEAT_MS)) {
+    has_warned = true;
+    warned_at  = millis();
+    step_at    = millis();
+    steps      = 2 * LOWBAT_BEEPS;
+    tone(SOC_GPIO_PIN_BUZZER, ALARM_TONE_HZ, LOWBAT_BEEP_MS);
+  }
+}
+#endif /* USE_PWM_SOUND */
+
 static void nRF52_loop()
 {
 #if !defined(ARDUINO_ARCH_MBED) && !defined(ARDUINO_ARCH_ZEPHYR)
@@ -2843,6 +2908,9 @@ static void nRF52_loop()
   }
 
   nRF52_GNSS_LED_loop();
+#if defined(USE_PWM_SOUND)
+  nRF52_LowBat_loop();
+#endif /* USE_PWM_SOUND */
 
   if (!RTC_sync) {
     if (rtc &&
@@ -3012,7 +3080,8 @@ static void nRF52_fini(int reason)
 {
 #if defined(USE_PWM_SOUND)
   /* power-off tones: power-on ones played backwards, muted together with them */
-  if (reason == SOFTRF_SHUTDOWN_BUTTON                   &&
+  if ((reason == SOFTRF_SHUTDOWN_BUTTON ||
+       reason == SOFTRF_SHUTDOWN_LOWBAT)                  &&
       SOC_GPIO_PIN_BUZZER != SOC_UNUSED_PIN               &&
       settings->volume != BUZZER_OFF                      &&
       (settings->ext_opts & EXT_SND_OFF_STARTUP) == 0) {
